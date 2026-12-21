@@ -3,26 +3,48 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Bitácora CRM">
 <meta name="theme-color" content="#0a0a0a">
 <link rel="apple-touch-icon" href="icon.png">
 <title>Bitácora CRM</title>
-<style>html,body{margin:0;height:100%;background:#0a0a0a;color:#d7ff3a;font:16px -apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}a{color:#d7ff3a}p{opacity:.8;padding:0 24px}</style>
-</head><body>
-<div><h2>Bitácora CRM</h2><p id="m">Abriendo…</p></div>
+<style>
+html,body{margin:0;min-height:100%;background:#0a0a0a;color:#e9ffe0;font:17px -apple-system,system-ui,sans-serif}
+main{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box}
+h1{color:#d7ff3a;font-size:26px;margin:0 0 16px}p{opacity:.85;line-height:1.45;max-width:340px}
+a.b,button{display:inline-block;margin-top:18px;background:#d7ff3a;color:#0a0a0a;border:0;border-radius:12px;padding:14px 26px;font:600 17px -apple-system,system-ui,sans-serif;text-decoration:none}
+</style>
+</head><body><main><h1>Bitácora CRM</h1><div id="m"><p>Abriendo…</p></div></main>
 <script>
+// Página fija del CRM: lee url.json (dirección vigente del túnel de la Mac) y entra.
+// La llave de dueño llega una sola vez después del # (no viaja al servidor de GitHub) y queda
+// guardada en este iPhone. Nada secreto se publica en este repositorio.
 (async () => {
   const m = document.getElementById('m');
+  const KEY = 'bitacora-crm-k';
+  const h = new URLSearchParams(location.hash.slice(1)).get('k');
+  if (h) { try { localStorage.setItem(KEY, h); } catch (e) {} }
+  let k = h; try { k = h || localStorage.getItem(KEY); } catch (e) {}
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  let url;
   try {
     const r = await fetch('url.json?t=' + Date.now(), { cache: 'no-store' });
-    const { url } = await r.json();
+    url = (await r.json()).url;
     if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url)) throw 0;
-    location.replace(url + '/');
   } catch (e) {
-    m.innerHTML = 'No se pudo abrir el CRM. Puede que la Mac esté apagada o sin internet.<br><br><a href="">Reintentar</a>';
+    m.innerHTML = '<p>No se pudo abrir el CRM. Puede que la Mac esté apagada, dormida o sin internet.</p><a class="b" href="">Reintentar</a>';
+    return;
   }
+  const destino = k ? url + '/entrar?k=' + encodeURIComponent(k) : url + '/';
+  if (h && !standalone) {
+    // Primera vez en Safari: que agregue esta página (con su #) a Inicio antes de entrar.
+    m.innerHTML = '<p>Listo, este iPhone quedó habilitado.</p><p>Ahora tocá <b>Compartir</b> → <b>Agregar a pantalla de inicio</b>. Desde ese ícono vas a entrar directo, sin usuario ni clave.</p><a class="b" id="ir">Abrir el CRM ahora</a>';
+    document.getElementById('ir').href = destino;
+    return;
+  }
+  location.replace(destino);
 })();
 </script>
 </body></html>
