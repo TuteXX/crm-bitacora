@@ -28,15 +28,28 @@ a.b,button{display:inline-block;margin-top:18px;background:#d7ff3a;color:#0a0a0a
   if (h) { try { localStorage.setItem(KEY, h); } catch (e) {} }
   let k = h; try { k = h || localStorage.getItem(KEY); } catch (e) {}
   const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-  const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Pausa que se corta apenas se vuelve a esta pantalla.
+  const pausaVisible = (ms) => new Promise((r) => {
+    const fin = () => { clearTimeout(t); document.removeEventListener('visibilitychange', ver); r(); };
+    const ver = () => { if (!document.hidden) fin(); };
+    const t = setTimeout(fin, ms);
+    document.addEventListener('visibilitychange', ver);
+  });
   const boton = '<a class="b" href="">Reintentar ahora</a>';
-  // Dirección vigente, o null si no se pudo leer.
-  const leer = async () => {
+  const destino = (url) => k ? url + '/entrar?k=' + encodeURIComponent(k) : url + '/';
+  // Dirección publicada en este sitio o, con directo, la que ya está en el repositorio: GitHub tarda unos minutos
+  // en publicar una dirección nueva. null si no se pudo leer.
+  const API = 'https://api.github.com/repos/TuteXX/crm-bitacora/contents/url.json';
+  const leer = async (directo) => {
+    const corte = new AbortController();
+    const reloj = setTimeout(() => corte.abort(), 10000);
     try {
-      const r = await fetch('url.json?t=' + Date.now(), { cache: 'no-store' });
+      const r = directo
+        ? await fetch(API, { cache: 'no-store', signal: corte.signal, headers: { Accept: 'application/vnd.github.raw+json' } })
+        : await fetch('url.json?t=' + Date.now(), { cache: 'no-store', signal: corte.signal });
       const url = (await r.json()).url;
       return /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url) ? url : null;
-    } catch (e) { return null; }
+    } catch (e) { return null; } finally { clearTimeout(reloj); }
   };
   // ¿Contesta el CRM en esa dirección? Se pide un ícono suyo: una página de error de Cloudflare no es una
   // imagen, así que no pasa por buena. La llave no se manda hasta que esto da bien.
@@ -48,18 +61,25 @@ a.b,button{display:inline-block;margin-top:18px;background:#d7ff3a;color:#0a0a0a
     i.onerror = () => fin(false);
     i.src = url + '/icons/icon-192.png?t=' + Date.now();
   });
-  // Entra apenas contesta. Si la dirección no sirve, avisa y sigue probando sola: cuando la Mac publica otra, la toma.
+  // Entra apenas contesta. Si no, avisa y sigue probando sola. La comprobación puede fallar por algo de este
+  // teléfono (bloqueador, red) aunque el CRM ande: por eso queda siempre a mano «Entrar igual».
   const entrar = async () => {
+    let ultimoDirecto = 0;
     for (;;) {
-      const url = await leer();
-      if (url && await responde(url)) {
-        location.replace(k ? url + '/entrar?k=' + encodeURIComponent(k) : url + '/');
-        return;
+      let url = await leer();
+      let ok = !!url && await responde(url);
+      if (!ok && Date.now() - ultimoDirecto > 90000) { // la API de GitHub admite 60 consultas por hora
+        ultimoDirecto = Date.now();
+        const otra = await leer(true);
+        if (otra && otra !== url) { url = otra; ok = await responde(url); }
       }
+      if (ok) { location.replace(destino(url)); return; }
       m.innerHTML = url
-        ? '<p>El CRM todavía no contesta. Puede que la Mac esté dormida o cambiando de conexión.</p><p>Dejá esta pantalla abierta: entra sola apenas conteste.</p>' + boton
+        ? '<p>No pude comprobar que el CRM conteste. Puede ser que la Mac esté dormida o la conexión de este teléfono.</p><p>Sigo probando: entra sola apenas conteste.</p><a class="b" id="igual" href="#">Entrar igual</a>'
         : '<p>No se pudo leer la dirección del CRM. Revisá la conexión de este iPhone.</p><p>Sigo probando.</p>' + boton;
-      await pausa(5000);
+      const igual = document.getElementById('igual');
+      if (igual) igual.onclick = (e) => { e.preventDefault(); location.href = destino(url); };
+      await pausaVisible(5000);
     }
   };
   if (h && !standalone) {
