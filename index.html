@@ -28,23 +28,47 @@ a.b,button{display:inline-block;margin-top:18px;background:#d7ff3a;color:#0a0a0a
   if (h) { try { localStorage.setItem(KEY, h); } catch (e) {} }
   let k = h; try { k = h || localStorage.getItem(KEY); } catch (e) {}
   const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-  let url;
-  try {
-    const r = await fetch('url.json?t=' + Date.now(), { cache: 'no-store' });
-    url = (await r.json()).url;
-    if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url)) throw 0;
-  } catch (e) {
-    m.innerHTML = '<p>No se pudo abrir el CRM. Puede que la Mac esté apagada, dormida o sin internet.</p><a class="b" href="">Reintentar</a>';
-    return;
-  }
-  const destino = k ? url + '/entrar?k=' + encodeURIComponent(k) : url + '/';
+  const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
+  const boton = '<a class="b" href="">Reintentar ahora</a>';
+  // Dirección vigente, o null si no se pudo leer.
+  const leer = async () => {
+    try {
+      const r = await fetch('url.json?t=' + Date.now(), { cache: 'no-store' });
+      const url = (await r.json()).url;
+      return /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url) ? url : null;
+    } catch (e) { return null; }
+  };
+  // ¿Contesta el CRM en esa dirección? Se pide un ícono suyo: una página de error de Cloudflare no es una
+  // imagen, así que no pasa por buena. La llave no se manda hasta que esto da bien.
+  const responde = (url) => new Promise((ok) => {
+    const i = new Image();
+    const fin = (v) => { clearTimeout(reloj); i.onload = i.onerror = null; ok(v); };
+    const reloj = setTimeout(() => fin(false), 10000);
+    i.onload = () => fin(true);
+    i.onerror = () => fin(false);
+    i.src = url + '/icons/icon-192.png?t=' + Date.now();
+  });
+  // Entra apenas contesta. Si la dirección no sirve, avisa y sigue probando sola: cuando la Mac publica otra, la toma.
+  const entrar = async () => {
+    for (;;) {
+      const url = await leer();
+      if (url && await responde(url)) {
+        location.replace(k ? url + '/entrar?k=' + encodeURIComponent(k) : url + '/');
+        return;
+      }
+      m.innerHTML = url
+        ? '<p>El CRM todavía no contesta. Puede que la Mac esté dormida o cambiando de conexión.</p><p>Dejá esta pantalla abierta: entra sola apenas conteste.</p>' + boton
+        : '<p>No se pudo leer la dirección del CRM. Revisá la conexión de este iPhone.</p><p>Sigo probando.</p>' + boton;
+      await pausa(5000);
+    }
+  };
   if (h && !standalone) {
     // Primera vez en Safari: que agregue esta página (con su #) a Inicio antes de entrar.
-    m.innerHTML = '<p>Listo, este iPhone quedó habilitado.</p><p>Ahora tocá <b>Compartir</b> → <b>Agregar a pantalla de inicio</b>. Desde ese ícono vas a entrar directo, sin usuario ni clave.</p><a class="b" id="ir">Abrir el CRM ahora</a>';
-    document.getElementById('ir').href = destino;
+    m.innerHTML = '<p>Listo, este iPhone quedó habilitado.</p><p>Ahora tocá <b>Compartir</b> → <b>Agregar a pantalla de inicio</b>. Desde ese ícono vas a entrar directo, sin usuario ni clave.</p><a class="b" id="ir" href="#">Abrir el CRM ahora</a>';
+    document.getElementById('ir').onclick = (e) => { e.preventDefault(); m.innerHTML = '<p>Abriendo…</p>'; entrar(); };
     return;
   }
-  location.replace(destino);
+  entrar();
 })();
 </script>
 </body></html>
